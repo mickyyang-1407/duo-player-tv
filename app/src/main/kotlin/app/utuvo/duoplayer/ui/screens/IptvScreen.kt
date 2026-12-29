@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -42,7 +44,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import app.utuvo.duoplayer.core.BuiltInIptvCatalog
 import app.utuvo.duoplayer.core.IptvChannel
 import app.utuvo.duoplayer.core.IptvSubscription
@@ -53,35 +54,71 @@ import app.utuvo.duoplayer.ui.components.TvFocusableButton
 import app.utuvo.duoplayer.ui.components.TvFocusableCard
 import app.utuvo.duoplayer.ui.theme.DuoColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val BUILTIN_SOURCE_ID = "__builtin_de__"
+const val BUILTIN_IPTV_SOURCE_ID = "__builtin_de__"
 
 @Composable
 fun IptvScreen(
     subscriptions: List<IptvSubscription>,
     cacheStore: IptvCacheStore,
+    selectedSourceId: String,
+    onSelectSource: (String) -> Unit,
+    selectedGroup: String,
+    onSelectGroup: (String) -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    initialScrollIndex: Int,
+    initialScrollOffset: Int,
+    onScrollChanged: (Int, Int) -> Unit,
     onDeleteSub: (String) -> Unit,
     onOpenQrSetup: () -> Unit,
     onPlayChannel: (IptvChannel) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var selectedSourceId by remember { mutableStateOf(BUILTIN_SOURCE_ID) }
-    var activeChannels by remember { mutableStateOf<List<IptvChannel>>(BuiltInIptvCatalog.germanNewsChannels) }
-    var selectedGroup by remember { mutableStateOf("全部") }
-    var searchQuery by remember { mutableStateOf("") }
+    val initialChannels = remember(selectedSourceId) {
+        if (selectedSourceId == BUILTIN_IPTV_SOURCE_ID) {
+            BuiltInIptvCatalog.germanNewsChannels
+        } else {
+            cacheStore.getParsed(selectedSourceId).orEmpty()
+        }
+    }
+    var activeChannels by remember(selectedSourceId) { mutableStateOf(initialChannels) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var draftQuery by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var cacheVersion by remember { mutableStateOf(0) }
 
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialScrollIndex,
+        initialFirstVisibleItemScrollOffset = initialScrollOffset,
+    )
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (idx, off) ->
+                onScrollChanged(idx, off)
+            }
+    }
+
     val selectedSub = remember(selectedSourceId, subscriptions) {
         subscriptions.firstOrNull { it.id == selectedSourceId }
     }
 
     suspend fun loadSubscription(sub: IptvSubscription, forceRefresh: Boolean) {
+        if (!forceRefresh) {
+            cacheStore.getParsed(sub.id)?.let { mem ->
+                activeChannels = mem
+                errorMsg = null
+                loading = false
+                return
+            }
+        }
         loading = true
         errorMsg = null
         val loaded = withContext(Dispatchers.IO) {
@@ -91,12 +128,13 @@ fun IptvScreen(
             } else {
                 cacheStore.downloadAndCache(sub.id, sub.url)
             }
-            rawResult.map { M3uParser.parse(it) }
+            rawResult.map { raw ->
+                M3uParser.parse(raw).also { parsed -> cacheStore.putParsed(sub.id, parsed) }
+            }
         }
         loading = false
         loaded.onSuccess { list ->
             activeChannels = list
-            selectedGroup = "全部"
             cacheVersion++
         }.onFailure { err ->
             activeChannels = emptyList()
@@ -104,16 +142,31 @@ fun IptvScreen(
         }
     }
 
+    // Load the active source without resetting selectedGroup / searchQuery / scroll position!
     LaunchedEffect(selectedSourceId) {
-        searchQuery = ""
-        if (selectedSourceId == BUILTIN_SOURCE_ID) {
+        if (selectedSourceId == BUILTIN_IPTV_SOURCE_ID) {
             activeChannels = BuiltInIptvCatalog.germanNewsChannels
-            selectedGroup = "全部"
             errorMsg = null
             loading = false
         } else {
             selectedSub?.let { loadSubscription(it, forceRefresh = false) }
         }
+    }
+
+    fun switchToSource(newId: String) {
+        if (newId == selectedSourceId) return
+        onSelectSource(newId)
+        onSelectGroup("全部")
+        onSearchQueryChange("")
+        onScrollChanged(0, 0)
+        scope.launch { runCatching { listState.scrollToItem(0, 0) } }
+    }
+
+    fun switchToGroup(newGroup: String) {
+        if (newGroup == selectedGroup) return
+        onSelectGroup(newGroup)
+        onScrollChanged(0, 0)
+        scope.launch { runCatching { listState.scrollToItem(0, 0) } }
     }
 
     val groupCounts = remember(activeChannels) {
@@ -164,7 +217,7 @@ fun IptvScreen(
                             fontSize = 13.sp,
                             onClick = {
                                 onDeleteSub(selectedSub.id)
-                                selectedSourceId = BUILTIN_SOURCE_ID
+                                switchToSource(BUILTIN_IPTV_SOURCE_ID)
                             },
                         )
                     }
@@ -183,14 +236,14 @@ fun IptvScreen(
 
         // Source selector strip (built-in German news + all GitHub global lists)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = BUILTIN_SOURCE_ID) {
+            item(key = BUILTIN_IPTV_SOURCE_ID) {
                 TvFocusableButton(
                     text = "德國新聞精選 (${BuiltInIptvCatalog.germanNewsChannels.size})",
-                    isPrimary = selectedSourceId == BUILTIN_SOURCE_ID,
+                    isPrimary = selectedSourceId == BUILTIN_IPTV_SOURCE_ID,
                     horizontalPadding = 12.dp,
                     heightPadding = 8.dp,
                     fontSize = 12.sp,
-                    onClick = { selectedSourceId = BUILTIN_SOURCE_ID },
+                    onClick = { switchToSource(BUILTIN_IPTV_SOURCE_ID) },
                 )
             }
             items(subscriptions, key = { "${it.id}_$cacheVersion" }) { sub ->
@@ -202,7 +255,7 @@ fun IptvScreen(
                     horizontalPadding = 12.dp,
                     heightPadding = 8.dp,
                     fontSize = 12.sp,
-                    onClick = { selectedSourceId = sub.id },
+                    onClick = { switchToSource(sub.id) },
                 )
             }
         }
@@ -256,7 +309,11 @@ fun IptvScreen(
                     horizontalPadding = 12.dp,
                     heightPadding = 11.dp,
                     fontSize = 13.sp,
-                    onClick = { searchQuery = "" },
+                    onClick = {
+                        onSearchQueryChange("")
+                        onScrollChanged(0, 0)
+                        scope.launch { runCatching { listState.scrollToItem(0, 0) } }
+                    },
                 )
             }
         }
@@ -272,7 +329,7 @@ fun IptvScreen(
                         horizontalPadding = 10.dp,
                         heightPadding = 6.dp,
                         fontSize = 11.sp,
-                        onClick = { selectedGroup = g },
+                        onClick = { switchToGroup(g) },
                     )
                 }
             }
@@ -289,8 +346,9 @@ fun IptvScreen(
             Text(err, color = DuoColors.Danger, fontSize = 13.sp)
         }
 
-        // Channel list (un-capped LazyColumn renders only visible rows smoothly)
+        // Channel list (preserves exact scroll position when returning from PlayerScreen)
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
@@ -308,7 +366,10 @@ fun IptvScreen(
             }
             items(filteredChannels, key = { it.id }) { ch ->
                 TvFocusableCard(
-                    onClick = { onPlayChannel(ch) },
+                    onClick = {
+                        onScrollChanged(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                        onPlayChannel(ch)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 ) {
@@ -371,9 +432,11 @@ fun IptvScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
                         onSearch = {
-                            searchQuery = draftQuery.trim()
+                            onSearchQueryChange(draftQuery.trim())
+                            onScrollChanged(0, 0)
                             keyboard?.hide()
                             showSearchDialog = false
+                            scope.launch { runCatching { listState.scrollToItem(0, 0) } }
                         },
                     ),
                     modifier = Modifier
@@ -395,9 +458,11 @@ fun IptvScreen(
                     text = "搜尋",
                     isPrimary = true,
                     onClick = {
-                        searchQuery = draftQuery.trim()
+                        onSearchQueryChange(draftQuery.trim())
+                        onScrollChanged(0, 0)
                         keyboard?.hide()
                         showSearchDialog = false
+                        scope.launch { runCatching { listState.scrollToItem(0, 0) } }
                     },
                 )
             },
@@ -408,9 +473,11 @@ fun IptvScreen(
                             text = "清除",
                             onClick = {
                                 draftQuery = ""
-                                searchQuery = ""
+                                onSearchQueryChange("")
+                                onScrollChanged(0, 0)
                                 keyboard?.hide()
                                 showSearchDialog = false
+                                scope.launch { runCatching { listState.scrollToItem(0, 0) } }
                             },
                         )
                     }

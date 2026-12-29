@@ -5,7 +5,7 @@
 > An open-source Google TV & Android video player powered by **LibVLC 3.7.8** and **Jetpack Compose**, featuring 12,000+ publicly curated global free-TV IPTV channels, SMB3/SFTP/WebDAV/Tailscale streaming, 2x–32x trick-play fast-forward, and Phone-to-TV QR setup.
 
 ## 下載安裝 Download APK
-直接到 **[Releases](https://github.com/mickyyang-1407/duo-player-tv/releases/tag/v1.0.3)** 下載 `DuoPlayer-TV-v1.0.3.apk`（支援 Android 10／API 29 以上，`armeabi-v7a`、`arm64-v8a`、`x86_64` 三架構萬用包）。
+直接到 **[Releases](https://github.com/mickyyang-1407/duo-player-tv/releases/tag/v1.0.4)** 下載 `DuoPlayer-TV-v1.0.4.apk`（支援 Android 10／API 29 以上，`armeabi-v7a`、`arm64-v8a`、`x86_64` 三架構萬用包）。
 
 ## 特色 Features
 - **全球免費電視 IPTV（內建離線快取＋即時搜尋）**
@@ -46,7 +46,7 @@
 3. 在電腦執行：
    ```bash
    adb connect <電視IP>:5555
-   adb install -r DuoPlayer-TV-v1.0.3.apk
+   adb install -r DuoPlayer-TV-v1.0.4.apk
    ```
 
 ### 方式二：USB 隨身碟安裝

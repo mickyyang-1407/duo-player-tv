@@ -1,5 +1,6 @@
 package app.utuvo.duoplayer.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,14 +53,23 @@ fun DirectoryBrowserScreen(
     server: ServerProfile,
     password: String?,
     browserService: RemoteBrowserService,
+    currentPath: String,
+    onPathChange: (String) -> Unit,
     onBackToServers: () -> Unit,
     onPlayEntry: (entry: RemoteEntry, siblingSubs: List<String>, queue: List<PlaybackQueueItem>, index: Int) -> Unit,
 ) {
-    var currentPath by remember(server.id) { mutableStateOf(HostUtils.normalizeRelativePath(server.path)) }
     var entries by remember(server.id) { mutableStateOf<List<RemoteEntry>>(emptyList()) }
     var loading by remember(server.id) { mutableStateOf(true) }
     var errorMsg by remember(server.id) { mutableStateOf<String?>(null) }
     var reloadTick by remember(server.id) { mutableStateOf(0) }
+
+    BackHandler {
+        if (currentPath.isEmpty()) {
+            onBackToServers()
+        } else {
+            onPathChange(HostUtils.parentRelativePath(currentPath))
+        }
+    }
 
     LaunchedEffect(server.id, currentPath, reloadTick) {
         loading = true
@@ -91,7 +101,7 @@ fun DirectoryBrowserScreen(
                     if (currentPath.isEmpty()) {
                         onBackToServers()
                     } else {
-                        currentPath = HostUtils.parentRelativePath(currentPath)
+                        onPathChange(HostUtils.parentRelativePath(currentPath))
                     }
                 },
             )
@@ -163,7 +173,7 @@ fun DirectoryBrowserScreen(
                     TvFocusableCard(
                         onClick = {
                             if (entry.isDirectory) {
-                                currentPath = entry.relativePath
+                                onPathChange(entry.relativePath)
                             } else if (entry.isVideo) {
                                 val baseName = HostUtils.basenameWithoutExtension(entry.name).lowercase()
                                 val matchingSubs = subtitleEntries

@@ -1,16 +1,33 @@
 package app.utuvo.duoplayer.data
 
 import android.content.Context
+import app.utuvo.duoplayer.core.IptvChannel
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Local offline cache for M3U playlists stored under `filesDir/iptv/<id>.m3u`.
- * Allows instant loading of 10,000+ channel global IPTV lists without waiting for GitHub on every open.
+ * Local offline cache + in-memory parsed cache for M3U playlists stored under `filesDir/iptv/<id>.m3u`.
+ * Allows instant 0ms restoration when pressing Back from PlayerScreen on 10,000+ channel lists.
  */
 class IptvCacheStore(context: Context) {
     private val cacheDir = File(context.filesDir, "iptv").apply { mkdirs() }
+    private val parsedCache = object : LinkedHashMap<String, List<IptvChannel>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<IptvChannel>>?): Boolean = size > 4
+    }
+
+    @Synchronized
+    fun getParsed(id: String): List<IptvChannel>? = parsedCache[id]
+
+    @Synchronized
+    fun putParsed(id: String, channels: List<IptvChannel>) {
+        parsedCache[id] = channels
+    }
+
+    @Synchronized
+    fun invalidateParsed(id: String) {
+        parsedCache.remove(id)
+    }
 
     private fun fileFor(id: String): File {
         val safe = id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -29,6 +46,7 @@ class IptvCacheStore(context: Context) {
     }
 
     fun saveCached(id: String, content: String) {
+        invalidateParsed(id)
         runCatching {
             if (!cacheDir.exists()) cacheDir.mkdirs()
             val target = fileFor(id)

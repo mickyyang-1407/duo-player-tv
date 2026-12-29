@@ -35,6 +35,7 @@ import app.utuvo.duoplayer.player.PlaybackQueueItem
 import app.utuvo.duoplayer.player.PlaybackRequest
 import app.utuvo.duoplayer.player.PlayerController
 import app.utuvo.duoplayer.ui.screens.AppDestination
+import app.utuvo.duoplayer.ui.screens.BUILTIN_IPTV_SOURCE_ID
 import app.utuvo.duoplayer.ui.screens.DirectoryBrowserScreen
 import app.utuvo.duoplayer.ui.screens.HomeScreen
 import app.utuvo.duoplayer.ui.screens.IptvScreen
@@ -90,6 +91,12 @@ class MainActivity : ComponentActivity() {
                 val selectedTab = runCatching { AppDestination.valueOf(selectedTabName) }.getOrDefault(AppDestination.HOME)
 
                 var activeServer by remember { mutableStateOf<ServerProfile?>(null) }
+                var browsingPath by rememberSaveable { mutableStateOf("") }
+                var iptvSourceId by rememberSaveable { mutableStateOf(BUILTIN_IPTV_SOURCE_ID) }
+                var iptvGroup by rememberSaveable { mutableStateOf("全部") }
+                var iptvSearchQuery by rememberSaveable { mutableStateOf("") }
+                var iptvScrollIndex by rememberSaveable { mutableStateOf(0) }
+                var iptvScrollOffset by rememberSaveable { mutableStateOf(0) }
                 var showQrSetup by remember { mutableStateOf(false) }
                 var qrStatus by remember { mutableStateOf<String?>(null) }
                 var qrInfo by remember { mutableStateOf<PhoneSetupServer?>(null) }
@@ -337,6 +344,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenServer = { srv ->
                                     selectedTabName = AppDestination.NETWORK.name
                                     activeServer = srv
+                                    browsingPath = HostUtils.normalizeRelativePath(srv.path)
                                 },
                                 onOpenQrSetup = { openQrDialog() },
                                 onOpenNetwork = { selectedTabName = AppDestination.NETWORK.name },
@@ -353,6 +361,8 @@ class MainActivity : ComponentActivity() {
                                         server = browsing,
                                         password = vault.getPassword(browsing.id),
                                         browserService = browserService,
+                                        currentPath = browsingPath,
+                                        onPathChange = { browsingPath = it },
                                         onBackToServers = { activeServer = null },
                                         onPlayEntry = { entry, subs, queue, idx ->
                                             val historyPos = appState.history.firstOrNull { it.uri == entry.uri }?.positionMs ?: 0L
@@ -379,7 +389,10 @@ class MainActivity : ComponentActivity() {
                                         hasPassword = { vault.hasPassword(it) },
                                         onRescanLan = { lanDiscovery.startScan() },
                                         onOpenQrSetup = { openQrDialog() },
-                                        onOpenServer = { activeServer = it },
+                                        onOpenServer = { srv ->
+                                            activeServer = srv
+                                            browsingPath = HostUtils.normalizeRelativePath(srv.path)
+                                        },
                                         onSaveServer = { profile, pwd ->
                                             if (pwd != null) vault.savePassword(profile.id, pwd)
                                             appState = storage.upsertServer(appState, profile)
@@ -415,6 +428,18 @@ class MainActivity : ComponentActivity() {
                             AppDestination.IPTV -> IptvScreen(
                                 subscriptions = appState.iptvSubscriptions,
                                 cacheStore = iptvCacheStore,
+                                selectedSourceId = iptvSourceId,
+                                onSelectSource = { iptvSourceId = it },
+                                selectedGroup = iptvGroup,
+                                onSelectGroup = { iptvGroup = it },
+                                searchQuery = iptvSearchQuery,
+                                onSearchQueryChange = { iptvSearchQuery = it },
+                                initialScrollIndex = iptvScrollIndex,
+                                initialScrollOffset = iptvScrollOffset,
+                                onScrollChanged = { idx, off ->
+                                    iptvScrollIndex = idx
+                                    iptvScrollOffset = off
+                                },
                                 onDeleteSub = { id -> appState = storage.deleteIptv(appState, id) },
                                 onOpenQrSetup = { openQrDialog() },
                                 onPlayChannel = { ch ->
