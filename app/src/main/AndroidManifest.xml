@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Network playback (SMB, SFTP, FTP, WebDAV, HLS, IPTV) and Phone-to-TV setup server -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Detect active Wi-Fi/Ethernet/Tailscale connectivity -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Display local LAN IP address for QR Phone Setup -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Discover LAN SMB/SFTP/WebDAV/FTP devices via mDNS/NSD -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Browse local and USB video files on Android 13+ / Google TV -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Browse local and USB video files on Android 10-12 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!-- Google TV / Android TV devices do not have a touchscreen -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Allow installation on both Google TV and Android phones/tablets/foldables -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:banner="@drawable/tv_banner"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

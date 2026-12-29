@@ -1,0 +1,14 @@
+1
+00:00:00,200 --> 00:00:03,800
+歡迎使用 DuoPlayer — 為 iPhone Duo 打造的劇院播放器
+Welcome to DuoPlayer — Built for iPhone Duo
+
+2
+00:00:03,900 --> 00:00:07,800
+半開自動切換立桌中控台，展開可開右側工具欄
+Fold half-open for Tabletop deck, unfold for Dual-Pane theater
+
+3
+00:00:07,900 --> 00:00:11,800
+支援 SMB / WebDAV / FTP / HTTP 串流與 IPTV 訂閱
+Streams SMB / WebDAV / FTP / HTTP and IPTV playlists
